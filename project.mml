@@ -1063,7 +1063,8 @@ Layer:
       # Underground railways are rendered after roads so they stay readable
       # where they cross the road network.
       table: |-
-        (SELECT
+        (SELECT * FROM (
+          SELECT
             way,
             'railway_' || (CASE
                              -- spur/siding/yard tracks get a feature per railway class, e.g. INT-light_rail-service
@@ -1080,10 +1081,16 @@ Layer:
               WHEN tags->'railway:preserved' = 'yes' THEN 'yes'
               ELSE 'no'
             END AS preserved,
-            COALESCE(layer,0) AS layernotnull
+            NULL::real AS line_width,
+            NULL::real AS casing_width,
+            NULL::real AS bridge_casing_width,
+            COALESCE(layer,0) AS layernotnull,
+            z_order,
+            osm_id
           FROM planet_osm_line
           WHERE (tunnel IN ('yes', 'building_passage', 'avalanche_protector') OR covered = 'yes')
             AND (railway NOT IN ('platform') AND railway IS NOT NULL)
+        ) AS t
           ORDER BY
             layernotnull,
             z_order,
@@ -1615,6 +1622,60 @@ Layer:
         ) AS state_names
     properties:
       minzoom: 4
+  - id: stations
+    geometry: point
+    <<: *extents
+    Datasource:
+      <<: *osm2pgsql
+      table: |-
+        (SELECT
+            way,
+            name,
+            ref,
+            railway,
+            aerialway,
+            station
+          FROM
+          (SELECT
+              ST_PointOnSurface(way) AS way,
+              name,
+              ref,
+              COALESCE(tags->'disused:railway', railway) AS railway,
+              aerialway,
+              tags->'station' AS station,
+              way_area,
+              osm_id
+            FROM planet_osm_polygon
+            WHERE way && !bbox! -- Not ST_PointOnSurface(way) because name might be NULL
+              AND way_area < 768000*POW(!scale_denominator!*0.001*0.28,2)
+          UNION ALL
+          SELECT
+              way,
+              name,
+              ref,
+              COALESCE(tags->'disused:railway', railway) AS railway,
+              aerialway,
+              tags->'station' AS station,
+              NULL::real AS way_area,
+              osm_id
+            FROM planet_osm_point
+            WHERE way && !bbox!
+            ) _
+          WHERE railway IN ('station', 'halt', 'tram_stop')
+            OR railway = 'subway_entrance' AND way_area IS NULL
+            OR aerialway = 'station'
+          ORDER BY
+            CASE railway
+              WHEN 'station' THEN 1
+              WHEN 'subway_entrance' THEN 3
+              ELSE 2
+            END,
+            way_area DESC NULLS LAST,
+            osm_id
+        ) AS stations
+    properties:
+      cache-features: true
+      minzoom: 11
   - id: placenames-medium
     geometry: point
     <<: *extents
@@ -2353,60 +2414,6 @@ Layer:
     properties:
       cache-features: true
       minzoom: 15
-  - id: stations
-    geometry: point
-    <<: *extents
-    Datasource:
-      <<: *osm2pgsql
-      table: |-
-        (SELECT
-            way,
-            name,
-            ref,
-            railway,
-            aerialway,
-            station
-          FROM
-          (SELECT
-              ST_PointOnSurface(way) AS way,
-              name,
-              ref,
-              COALESCE(tags->'disused:railway', railway) AS railway,
-              aerialway,
-              tags->'station' AS station,
-              way_area,
-              osm_id
-            FROM planet_osm_polygon
-            WHERE way && !bbox! -- Not ST_PointOnSurface(way) because name might be NULL
-              AND way_area < 768000*POW(!scale_denominator!*0.001*0.28,2)
-          UNION ALL
-          SELECT
-              way,
-              name,
-              ref,
-              COALESCE(tags->'disused:railway', railway) AS railway,
-              aerialway,
-              tags->'station' AS station,
-              NULL::real AS way_area,
-              osm_id
-            FROM planet_osm_point
-            WHERE way && !bbox!
-            ) _
-          WHERE railway IN ('station', 'halt', 'tram_stop')
-            OR railway = 'subway_entrance' AND way_area IS NULL
-            OR aerialway = 'station'
-          ORDER BY
-            CASE railway
-              WHEN 'station' THEN 1
-              WHEN 'subway_entrance' THEN 3
-              ELSE 2
-            END,
-            way_area DESC NULLS LAST,
-            osm_id
-        ) AS stations
-    properties:
-      cache-features: true
-      minzoom: 11
   - id: railways-text-name
     geometry: linestring
     <<: *extents

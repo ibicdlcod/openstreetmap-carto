@@ -141,7 +141,7 @@
         marker-width: 6;
       }
     }
-    [zoom >= 16] {
+    [zoom >= 15] {
       text-name: "[name]";
       text-face-name: @book-fonts;
       text-size: @standard-font-size;

@@ -3,12 +3,10 @@
 # That repo was archived in 2023 and is no longer updated.
 # Additional fonts can be found on https://notofonts.github.io
 
+import json
 import os
 import requests
-import tempfile
-import shutil
 import warnings
-import zipfile
 
 FONTDIR = os.environ.get("FONTDIR", "./fonts")
 
@@ -102,18 +100,18 @@ def findFontUrls(fontName, modifier):
 def downloadToFile(urls, destination, dir=FONTDIR):
     headers = {"User-Agent": "get-fonts.py/osm-carto"}
 
-    try:
-        r = requests.get(urls[0], headers=headers)
-        if r.status_code != 200:
-            if len(urls) > 1:
-                warnings.warn(f"Failed to download {urls[0]}, retrying with next font source")
-                downloadToFile(urls[1:], destination, dir=dir)
-            else:
-                raise Exception
-        with open(os.path.join(dir, destination), "wb") as f:
-            f.write(r.content)
-    except:
-        raise Exception(f"Failed to download {urls}")
+    for url in urls:
+        try:
+            r = requests.get(url, headers=headers, timeout=120)
+            if r.status_code == 200:
+                with open(os.path.join(dir, destination), "wb") as f:
+                    f.write(r.content)
+                return
+            warnings.warn(f"Failed to download {url} (HTTP {r.status_code}), retrying with next font source")
+        except requests.RequestException as e:
+            warnings.warn(f"Failed to download {url} ({e}), retrying with next font source")
+
+    raise Exception(f"Failed to download {destination} from {urls}")
 
 
 for font in REGULAR_BOLD + REGULAR_BOLD_ITALIC + REGULAR_BLACK + REGULAR:
@@ -148,40 +146,41 @@ downloadToFile(
     "NotoSansCJKjp-Bold.otf",
 )
 
-# Fonts in zipfiles need a temporary directory
-TMPDIR = tempfile.mkdtemp(prefix="get-fonts.")
+# Noto Emoji B&W. These are the static files that used to be extracted from
+# the Noto_Emoji.zip package on archive.org. Ask the Google Fonts download
+# manifest for the current URLs and fall back to known-good ones.
+NOTO_EMOJI_FALLBACK_URLS = {
+    "NotoEmoji-Regular.ttf": "https://fonts.gstatic.com/s/notoemoji/v65/bMrnmSyK7YY-MEu6aWjPDs-ar6uWaGWuob-r0jwvS-FGJCMY.ttf",
+    "NotoEmoji-Bold.ttf": "https://fonts.gstatic.com/s/notoemoji/v65/bMrnmSyK7YY-MEu6aWjPDs-ar6uWaGWuob9M1TwvS-FGJCMY.ttf",
+}
 
-# Noto Emoji B&W isn't available as a separate download, so we need to download the package and unzip it
-downloadToFile(
-    ["https://archive.org/download/noto-emoji/Noto_Emoji.zip"],
-    "Noto_Emoji.zip",
-    dir=TMPDIR,
-)
-emojiPath = os.path.join(TMPDIR, "Noto_Emoji.zip")
-emojiExtract = ["NotoEmoji-Regular.ttf", "NotoEmoji-Bold.ttf"]
-with zipfile.ZipFile(emojiPath, "r") as zip_ref:
-    for file in emojiExtract:
-        source = zip_ref.getinfo(f"static/{file}")
-        zip_ref.extract(source, FONTDIR)
-        # move from FONTDIR/static/x to overwrite FONTDIR/x
-        unzipSrc = os.path.join(FONTDIR, file)
-        if os.path.exists(unzipSrc):
-            os.remove(unzipSrc)
-        shutil.move(os.path.join(FONTDIR, "static", file), FONTDIR)
 
-downloadToFile(
-    ["https://web.archive.org/web/20260811045230if_/https://mirrors.dotsrc.org/osdn/hanazono-font/68253/hanazono-20170904.zip"],
-    "hanazono.zip",
-    dir=TMPDIR,
-)
-hanazonoPath = os.path.join(TMPDIR, "hanazono.zip")
-with zipfile.ZipFile(hanazonoPath, "r") as zip_ref:
-    for file in ["HanaMinA.ttf", "HanaMinB.ttf"]:
-        source = zip_ref.getinfo(file)
-        zip_ref.extract(source, FONTDIR)
+def findGoogleFontsFileUrls(family):
+    """Map filenames in a Google Fonts family download manifest to their URLs."""
+    url = "https://fonts.google.com/download/list?family=" + requests.utils.quote(family)
+    try:
+        r = requests.get(url, headers={"User-Agent": "get-fonts.py/osm-carto"}, timeout=120)
+        r.raise_for_status()
+        # The manifest is JSON prefixed with `)]}'` to prevent JSON hijacking.
+        manifest = json.loads(r.text[r.text.index("{"):])
+        return {ref["filename"]: ref["url"] for ref in manifest["manifest"]["fileRefs"]}
+    except (requests.RequestException, ValueError, KeyError, TypeError) as e:
+        warnings.warn(f"Failed to read Google Fonts manifest for {family}: {e}")
+        return {}
 
-# clean up tmp directories
-shutil.rmtree(TMPDIR)
-fontdir_static = os.path.join(FONTDIR, "static")
-if os.path.exists(fontdir_static):
-    shutil.rmtree(fontdir_static)
+
+googleFontsUrls = findGoogleFontsFileUrls("Noto Emoji")
+for file, fallbackUrl in NOTO_EMOJI_FALLBACK_URLS.items():
+    manifestName = f"static/{file}"
+    urls = [googleFontsUrls[manifestName]] if manifestName in googleFontsUrls else []
+    urls.append(fallbackUrl)
+    downloadToFile(urls, file)
+
+# Hanazono Mincho, used as a CJK fallback. The original zip was hosted on a
+# mirror that is no longer available, so fetch the TTFs directly from GitHub.
+HANA_MIN_URLS = [
+    "https://raw.githubusercontent.com/googlefonts/chinese/gh-pages/fonts/HanaMin",
+    "https://raw.githubusercontent.com/tony/dot-fonts/master/Hanazono",
+]
+for file in ["HanaMinA.ttf", "HanaMinB.ttf"]:
+    downloadToFile([f"{baseUrl}/{file}" for baseUrl in HANA_MIN_URLS], file)

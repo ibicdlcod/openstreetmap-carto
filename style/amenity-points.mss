@@ -196,16 +196,10 @@
     marker-clip: false;
   }
 
-  [feature = 'amenity_parcel_locker'][zoom >= 17] {
+  [feature = 'amenity_parcel_locker'][zoom >= 18] {
     marker-fill: @amenity-brown;
-    [zoom >= 17][zoom < 18] {
-      marker-width: 4;
-      marker-line-width: 0;
-    }
-    [zoom >= 18] {
-      marker-file: url('symbols/amenity/parcel_locker.svg');
-      marker-clip: false;
-    }
+    marker-file: url('symbols/amenity/parcel_locker.svg');
+    marker-clip: false;
   }
 
   [feature = 'highway_traffic_signals'][zoom >= 17] {
@@ -592,13 +586,7 @@
   }
 
   [feature = 'amenity_dentist'][zoom >= 17] {
-    [zoom >= 17][zoom < 18] {
-      marker-width: 4;
-      marker-line-width: 0;
-    }
-    [zoom >= 18] {
-      marker-file: url('symbols/amenity/dentist.svg');
-    }
+    marker-file: url('symbols/amenity/dentist.svg');
     marker-fill: @health-color;
     marker-clip: false;
   }
@@ -1376,8 +1364,7 @@
   [feature = 'aeroway_aerodrome'][int_access = 'restricted'][zoom >= 12][zoom < 18],
   [feature = 'aeroway_aerodrome'][icao = null][zoom >= 12][zoom < 18],
   [feature = 'aeroway_aerodrome'][iata = null][zoom >= 12][zoom < 18] {
-    [way_pixels <= 192000],
-    [way_pixels = null] {
+    [way_pixels <= 192000] {
       marker-file: url('symbols/amenity/aerodrome.svg');
       marker-clip: false;
       marker-fill: @airtransport;
@@ -1940,14 +1927,16 @@
   [feature = 'historic_city_gate'][zoom >= 17],
   [feature = 'natural_cave_entrance'][zoom >= 15],
   [feature = 'man_made_mast'][zoom >= 18],
-  [feature = 'man_made_tower'][zoom >= 17],
+  [feature = 'man_made_tower']["tower:type" != 'lighting']["tower:type" != 'bell_tower']["tower:type" != 'watchtower'][zoom >= 17],
+  [feature = 'man_made_tower'][zoom >= 18],
   [feature = 'man_made_storage_tank'][zoom >= 18],
   [feature = 'man_made_silo'][zoom >= 18],
   [feature = 'man_made_communications_tower'][zoom >= 17],
   [feature = 'man_made_telescope']["telescope:type" != 'optical']["telescope:type" != null][zoom >= 16],
   [feature = 'man_made_telescope'][zoom >= 17],
   [feature = 'man_made_water_tower'][zoom >= 17],
-  [feature = 'man_made_chimney'][zoom >= 17],
+  [feature = 'man_made_chimney'][height > 30][zoom >= 17],
+  [feature = 'man_made_chimney'][zoom >= 18],
   [feature = 'man_made_crane'][zoom >= 17],
   [feature = 'man_made_waste_water_plant'][zoom >= 17] {
     text-name: "[name]";
@@ -2077,6 +2066,7 @@
       text-fill: @leisure-green;
       text-face-name: @standard-font;
       text-halo-fill: @standard-halo-fill;
+      text-halo-radius: @standard-halo-radius;
       [feature = 'leisure_dog_park'] { 
         text-halo-radius: @standard-halo-radius * 1.5; /* Extra halo needed to stand out from paw pattern. */
       }
@@ -2817,8 +2807,7 @@
   [feature = 'aeroway_aerodrome'][int_access = 'restricted'][zoom >= 13][zoom < 18],
   [feature = 'aeroway_aerodrome'][icao = null][zoom >= 13][zoom < 18],
   [feature = 'aeroway_aerodrome'][iata = null][zoom >= 13][zoom < 18] {
-    [way_pixels <= 192000],
-    [way_pixels = null] {
+    [way_pixels <= 192000] {
       text-name: "[name]";
       text-size: @standard-font-size;
       text-wrap-width: @standard-wrap-width;
@@ -2917,7 +2906,7 @@
     }
   }
 
-  [feature = 'amenity_parcel_locker'][zoom >= 18] {
+  [feature = 'amenity_parcel_locker'][zoom >= 19] {
     text-name: "[name]";
     text-dy: 10;
     text-size: @standard-font-size;
